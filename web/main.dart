@@ -102,7 +102,7 @@ String greeting(String name) => 'Hello, \$name! (from helper.dart)';
     setStatus('Loading worker…');
 
     final sdk = DartPadSdk(
-      assetBaseUrl: Uri.base.resolve('./dartpad_sdk'),
+      assetBaseUrl: Uri.base.resolve('./flutter_sdk'),
     );
     final dartpad = await sdk.dedicatedWorker();
     final ws = await dartpad.createWorkspace();

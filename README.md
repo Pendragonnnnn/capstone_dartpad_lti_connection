@@ -1,27 +1,65 @@
-A bare-bones Dart web app.
+## Setup (`dartpad` 0.2.0)
 
-Uses [`package:web`](https://pub.dev/packages/web)
-to interop with JS and the DOM.
+### IMPORTANT: You Need to Modify `dartpad` 0.2.0 folder
 
-dart run build_runner serve web:8080 
+During `dartpad setup flutter`, `dartpad` (`0.2.0`) passes file paths (`pkgConfigPath` and `outlinePath`) as plain Windows path strings (such as `c:/Users/...`) instead of `file://` URIs. This happens because `dartpad` `0.2.0` was written and tested on macOS/Linux. On Windows, URI parsing treats the drive letter (`c:`) as an invalid URI scheme, causing:
 
-## Running and building
+`StandardFileSystem only supports file:* and data:* URIs`
 
-To run the app,
-activate and use [`package:webdev`](https://dart.dev/tools/webdev):
+Wrapping those paths with `Uri.file(...).toString()` converts them into `file:///...` URIs so the compiler can read them on Windows.
 
-```
-dart pub global activate webdev
-webdev serve
-```
+### 1. Install Dependencies (`dart pub get`)
 
-To build a production version ready for deployment,
-use the `webdev build` command:
+From your project root, run `dart pub get` so `dartpad-0.2.0` is downloaded into your Pub cache:
 
-```
-webdev build
+```powershell
+dart pub get
 ```
 
-To learn how to interop with web APIs and other JS libraries,
-check out https://dart.dev/interop/js-interop.
-"# capstone_dartpad_mini_poc" 
+### 2. Patch `flutter.dart` in Pub Cache
+
+Open this file on your machine (adjusting the username/path if your `PUB_CACHE` or Windows user folder differs):
+
+```text
+C:\Users\U-ser\AppData\Local\Pub\Cache\hosted\pub.dev\dartpad-0.2.0\lib\src\setup\flutter.dart
+```
+
+Around lines 462–475, update `pkgConfigPath` and `outlinePath` to use `Uri.file(...).toString()`:
+
+```diff
+   _runSync(ctx.dartAotRuntimeBin, [
+     kernelWorkerPath,
+     '--target',
+     'ddc',
+     '--summary-only',
+     '--track-creation-locations',
+     '--packages-file',
+-    pkgConfigPath,
++    Uri.file(pkgConfigPath).toString(),
+     '--dart-sdk-summary',
+-    outlinePath,
++    Uri.file(outlinePath).toString(),
+     '--output',
+     outputDillPath,
+     ...compileSources.expand((s) => ['--source', s]),
+   ], ctx.myappDir);
+```
+
+### 3. Set Up the DartPad SDKs
+
+Run the setup commands from your project root (use separate output folders so `setup dart` and `setup flutter` do not overwrite each other):
+
+```powershell
+dart run dartpad setup dart -o ./web/dart_sdk
+dart run dartpad setup flutter -o ./web/flutter_sdk
+```
+
+### 4. Serve the Web App with `build_runner`
+
+Start the local development server on port `8080`:
+
+```powershell
+dart run build_runner serve web:8080
+```
+
+Once running, open `http://localhost:8080` in your browser.
