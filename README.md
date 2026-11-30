@@ -1,6 +1,6 @@
 ## Setup (`dartpad` 0.2.0)
 
-### IMPORTANT: You Need to Modify `dartpad` 0.2.0 folder
+### IMPORTANT: You Need to Modify `dartpad` 0.2.0 folder (Just for installing the Flutter SDK, you can revert it back after)
 
 During `dartpad setup flutter`, `dartpad` (`0.2.0`) passes file paths (`pkgConfigPath` and `outlinePath`) as plain Windows path strings (such as `c:/Users/...`) instead of `file://` URIs. This happens because `dartpad` `0.2.0` was written and tested on macOS/Linux. On Windows, URI parsing treats the drive letter (`c:`) as an invalid URI scheme, causing:
 
