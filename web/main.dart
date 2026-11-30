@@ -1,0 +1,187 @@
+import 'dart:js_interop';
+import 'package:dartpad/dartpad.dart';
+import 'package:web/web.dart' as web;
+
+web.HTMLElement _el(String id) =>
+    web.document.querySelector('#$id')! as web.HTMLElement;
+
+Future<void> main() async {
+  final runButton = _el('run') as web.HTMLButtonElement;
+  final hotReloadButton = _el('hot-reload') as web.HTMLButtonElement;
+  final hotRestartButton = _el('hot-restart') as web.HTMLButtonElement;
+  final codeBox = _el('code') as web.HTMLTextAreaElement;
+  final fileList = _el('file-list') as web.HTMLUListElement;
+  final status = _el('status');
+  final preview = _el('preview');
+
+  final files = <String, String>{
+    'pubspec.yaml': '''
+name: multi_file_demo
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+''',
+    'lib/main.dart': '''
+import 'package:flutter/material.dart';
+import 'helper.dart';
+
+void main() => runApp(const MyApp());
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        appBar: AppBar(title: const Text('Multi-file DartPad')),
+        body: Center(
+          child: Text(greeting('DartPad')),
+        ),
+      ),
+    );
+  }
+}
+''',
+    'lib/helper.dart': '''
+String greeting(String name) => 'Hello, \$name! (from helper.dart)';
+''',
+  };
+
+  var currentFile = 'lib/main.dart';
+  var hasStartedOnce = false;
+
+  void setStatus(String text) => status.textContent = text;
+
+  void setActionButtonsDisabled(bool disabled) {
+    runButton.disabled = disabled;
+    hotReloadButton.disabled = disabled || !hasStartedOnce;
+    hotRestartButton.disabled = disabled || !hasStartedOnce;
+  }
+
+  Future<void> syncWorkspaceFiles(dynamic ws) async {
+    files[currentFile] = codeBox.value;
+    for (final entry in files.entries) {
+      await ws.writeFileFromText(entry.key, entry.value);
+    }
+  }
+
+  void renderFileList() {
+    fileList.textContent = '';
+    for (final path in files.keys.toList()..sort()) {
+      final li = web.document.createElement('li') as web.HTMLLIElement;
+      li.textContent = path;
+      if (path == currentFile) li.className = 'active';
+      li.addEventListener(
+        'click',
+        ((web.Event _) {
+          files[currentFile] = codeBox.value;
+          currentFile = path;
+          codeBox.value = files[path]!;
+          renderFileList();
+        }).toJS,
+      );
+      fileList.append(li);
+    }
+  }
+
+  codeBox.value = files[currentFile]!;
+  renderFileList();
+
+  codeBox.addEventListener(
+    'input',
+    ((web.Event _) => files[currentFile] = codeBox.value).toJS,
+  );
+
+  hotReloadButton.disabled = true;
+  hotRestartButton.disabled = true;
+
+  try {
+    setStatus('Loading worker…');
+
+    final sdk = DartPadSdk(
+      assetBaseUrl: Uri.base.resolve('./dartpad_sdk'),
+    );
+    final dartpad = await sdk.dedicatedWorker();
+    final ws = await dartpad.createWorkspace();
+
+    setStatus('Writing files…');
+    for (final entry in files.entries) {
+      await ws.writeFileFromText(entry.key, entry.value);
+    }
+
+    setStatus('Resolving packages…');
+    await ws.pub(command: 'get');
+
+    setStatus('Creating sandbox…');
+    preview.textContent = '';
+    final iframe = await sdk.createSandboxedIframe(preview);
+    final sandbox = await ws.connectSandboxedIframe(iframe.port);
+    sandbox.console.listen((m) {
+      print('[${m.level.name}] ${m.message}');
+    });
+
+    setStatus('Ready. Press Run.');
+    runButton.disabled = false;
+
+    runButton.addEventListener(
+      'click',
+      ((web.Event _) async {
+        setActionButtonsDisabled(true);
+        setStatus('Compiling…');
+        await syncWorkspaceFiles(ws);
+
+        try {
+          await sandbox.run('lib/main.dart', mode: 'flutter');
+          hasStartedOnce = true;
+          setStatus('Running');
+        } catch (e) {
+          setStatus('Compile error: $e');
+        } finally {
+          setActionButtonsDisabled(false);
+        }
+      }).toJS,
+    );
+
+    hotReloadButton.addEventListener(
+      'click',
+      ((web.Event _) async {
+        setActionButtonsDisabled(true);
+        setStatus('Hot reloading…');
+        await syncWorkspaceFiles(ws);
+
+        try {
+          await sandbox.hotReload();
+          setStatus('Hot reloaded');
+        } catch (e) {
+          setStatus('Hot reload error: $e');
+        } finally {
+          setActionButtonsDisabled(false);
+        }
+      }).toJS,
+    );
+
+    hotRestartButton.addEventListener(
+      'click',
+      ((web.Event _) async {
+        setActionButtonsDisabled(true);
+        setStatus('Hot restarting…');
+        await syncWorkspaceFiles(ws);
+
+        try {
+          await sandbox.hotRestart();
+          setStatus('Hot restarted');
+        } catch (e) {
+          setStatus('Hot restart error: $e');
+        } finally {
+          setActionButtonsDisabled(false);
+        }
+      }).toJS,
+    );
+    
+  } catch (e) {
+    setStatus('Failed to start: $e');
+  }
+}

@@ -1,0 +1,17 @@
+name: dartpad_multifile_test
+description: An absolute bare-bones web app.
+version: 1.0.0
+# repository: https://github.com/my_org/my_repo
+
+environment:
+  sdk: ^3.14.0
+
+# Add regular dependencies here.
+dependencies:
+  dartpad: ^0.2.0
+  web: ^1.1.2
+
+dev_dependencies:
+  build_runner: ^2.16.2
+  build_web_compilers: ^4.8.12
+  lints: ^6.0.0
