@@ -1,13 +1,5 @@
 ## Setup (`dartpad` 0.2.0)
 
-### IMPORTANT: You Need to Modify `dartpad` 0.2.0 folder (Just for installing the Flutter SDK, you can revert it back after)
-
-During `dartpad setup flutter`, `dartpad` (`0.2.0`) passes file paths (`pkgConfigPath` and `outlinePath`) as plain Windows path strings (such as `c:/Users/...`) instead of `file://` URIs. This happens because `dartpad` `0.2.0` was written and tested on macOS/Linux. On Windows, URI parsing treats the drive letter (`c:`) as an invalid URI scheme, causing:
-
-`StandardFileSystem only supports file:* and data:* URIs`
-
-Wrapping those paths with `Uri.file(...).toString()` converts them into `file:///...` URIs so the compiler can read them on Windows.
-
 ### 1. Install Dependencies (`dart pub get`)
 
 From your project root, run `dart pub get` so `dartpad-0.2.0` is downloaded into your Pub cache:
@@ -16,15 +8,49 @@ From your project root, run `dart pub get` so `dartpad-0.2.0` is downloaded into
 dart pub get
 ```
 
-### 2. Patch `flutter.dart` in Pub Cache
+### 2. Get the DartPad SDKs (Choose Option A or Option B)
 
-Open this file on your machine (adjusting the username/path if your `PUB_CACHE` or Windows user folder differs):
+On Windows, running `dartpad setup flutter` directly on `dartpad` (`0.2.0`) fails with `StandardFileSystem only supports file:* and data:* URIs`, because `pkgConfigPath` and `outlinePath` are passed as raw Windows paths (such as `c:/Users/...`) instead of `file://` URIs.
+
+You can either use the `flutter_sdk` folder shared in the telegram group (Optiona A) or patch the cached package to install it yourself (Option B). 
+
+#### Option A: Use the Shared `flutter_sdk` Folder (Fastest and Easiest)
+
+1. Download the `flutter_sdk` folder shared in the group.
+2. Place it inside your project's `web/` directory so you have `web/flutter_sdk/`:
 
 ```text
-C:\Users\U-ser\AppData\Local\Pub\Cache\hosted\pub.dev\dartpad-0.2.0\lib\src\setup\flutter.dart
+your-project/
+└── web/
+    └── flutter_sdk/
 ```
 
-Around lines 462–475, update `pkgConfigPath` and `outlinePath` to use `Uri.file(...).toString()`:
+3. Then install the Dart SDK, run (In your project root):
+
+```powershell
+dart run dartpad setup dart -o ./web/dart_sdk
+```
+
+Your project should look like this:
+
+```text
+your-project/
+└── web/
+    └── flutter_sdk/
+    └── dart_sdk/
+```
+
+4. Proceed to **Step 3**.
+
+#### Option B: Patch `flutter.dart` in pub cache and install in on your own
+
+1. Open this file on your machine (adjusting the path if your `PUB_CACHE` or Windows user folder differs):
+
+```text
+C:\Users\<YOUR-USERNAME>\AppData\Local\Pub\Cache\hosted\pub.dev\dartpad-0.2.0\lib\src\setup\flutter.dart
+```
+
+2. Around lines 462–475, wrap `pkgConfigPath` and `outlinePath` in `Uri.file(...).toString()`:
 
 ```diff
    _runSync(ctx.dartAotRuntimeBin, [
@@ -45,16 +71,23 @@ Around lines 462–475, update `pkgConfigPath` and `outlinePath` to use `Uri.fil
    ], ctx.myappDir);
 ```
 
-### 3. Set Up the DartPad SDKs
-
-Run the setup commands from your project root (use separate output folders so `setup dart` and `setup flutter` do not overwrite each other):
+3. Run the setup commands from your project root:
 
 ```powershell
 dart run dartpad setup dart -o ./web/dart_sdk
 dart run dartpad setup flutter -o ./web/flutter_sdk
 ```
 
-### 4. Serve the Web App with `build_runner`
+Your project should look like this:
+
+```text
+your-project/
+└── web/
+    └── flutter_sdk/
+    └── dart_sdk/
+```
+
+### 3. Serve the Web App with `build_runner`
 
 Start the local development server on port `8080`:
 
