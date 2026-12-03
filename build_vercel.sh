@@ -1,32 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mkdir -p /tmp/sdk_extract /tmp/flutter_sdk build/web/flutter_sdk
+echo "[1/5] Preparing directories..."
+mkdir -p /tmp/sdk_extract /tmp/dart-sdk build/web/flutter_sdk
 
+echo "[2/5] Downloading flutter_sdk.zip..."
 curl -fsSL "https://github.com/Pendragonnnnn/capstone_dartpad_mini_poc/releases/download/sdk-v1/flutter_sdk.zip" -o /tmp/flutter_sdk.zip
+
+echo "[3/5] Extracting SDK bundle..."
 unzip -q /tmp/flutter_sdk.zip -d /tmp/sdk_extract
 
-ls -la /tmp/sdk_extract
-
-if [ -d "/tmp/sdk_extract/flutter_sdk/bin" ]; then
-  SDK_SRC="/tmp/sdk_extract/flutter_sdk"
-elif [ -d "/tmp/sdk_extract/bin" ]; then
-  SDK_SRC="/tmp/sdk_extract"
+if [ -d "/tmp/sdk_extract/flutter_sdk" ]; then
+  cp -r /tmp/sdk_extract/flutter_sdk/* build/web/flutter_sdk/
 else
-  SDK_SRC="$(find /tmp/sdk_extract -maxdepth 3 -type d -name bin -printf '%h\n' | head -n 1)"
+  cp -r /tmp/sdk_extract/* build/web/flutter_sdk/
 fi
+ls -la build/web/flutter_sdk
 
-if [ -z "${SDK_SRC}" ] || [ ! -d "${SDK_SRC}/bin" ]; then
-  echo "Could not find a valid SDK directory containing bin/ inside /tmp/sdk_extract" >&2
-  find /tmp/sdk_extract -maxdepth 3 >&2
-  exit 1
+echo "[4/5] Ensuring Dart SDK is available..."
+if ! command -v dart >/dev/null 2>&1; then
+  curl -fsSL "https://storage.googleapis.com/dart-archive/channels/stable/release/latest/sdk/dartsdk-linux-x64-release.zip" -o /tmp/dart-sdk.zip
+  unzip -q /tmp/dart-sdk.zip -d /tmp/dart-sdk
+  if [ -d "/tmp/dart-sdk/dart-sdk/bin" ]; then
+    export PATH="/tmp/dart-sdk/dart-sdk/bin:${PATH}"
+  else
+    export PATH="/tmp/dart-sdk/bin:${PATH}"
+  fi
 fi
+dart --version
 
-cp -r "${SDK_SRC}/"* /tmp/flutter_sdk/
-chmod -R +x /tmp/flutter_sdk/bin
-export PATH="/tmp/flutter_sdk/bin:/tmp/flutter_sdk/bin/cache/dart-sdk/bin:${PATH}"
-
+echo "[5/5] Installing packages and building build/web..."
 dart pub get
 dart compile js -O2 web/main.dart -o build/web/main.dart.js
 cp web/index.html build/web/
-cp -r /tmp/flutter_sdk/* build/web/flutter_sdk/
+[ -f web/styles.css ] && cp web/styles.css build/web/ || true
+ls -la build/web
