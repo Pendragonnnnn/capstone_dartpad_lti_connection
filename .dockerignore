@@ -1,0 +1,5 @@
+.git/
+.dart_tool/
+build/
+web/flutter_sdk/
+web/dart_sdk/
