@@ -1,0 +1,37 @@
+FROM debian:bookworm-slim AS build
+
+ENV FLUTTER_SDK=/opt/flutter_sdk
+ENV PATH="${FLUTTER_SDK}/bin:${FLUTTER_SDK}/bin/cache/dart-sdk/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    unzip \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /tmp/sdk_extract ${FLUTTER_SDK} \
+    && curl -fsSL "https://github.com/Pendragonnnnn/capstone_dartpad_mini_poc/releases/download/sdk-v1/flutter_sdk.zip" -o /tmp/flutter_sdk.zip \
+    && unzip -q /tmp/flutter_sdk.zip -d /tmp/sdk_extract \
+    && if [ -d "/tmp/sdk_extract/flutter_sdk" ]; then \
+         cp -r /tmp/sdk_extract/flutter_sdk/* ${FLUTTER_SDK}/; \
+       else \
+         cp -r /tmp/sdk_extract/* ${FLUTTER_SDK}/; \
+       fi \
+    && chmod -R +x ${FLUTTER_SDK}/bin \
+    && rm -rf /tmp/flutter_sdk.zip /tmp/sdk_extract
+
+WORKDIR /app
+COPY pubspec.* ./
+RUN dart pub get
+
+COPY . .
+RUN mkdir -p build/web/flutter_sdk \
+    && dart compile js -O2 web/main.dart -o build/web/main.dart.js \
+    && cp web/index.html build/web/ \
+    && cp -r ${FLUTTER_SDK}/* build/web/flutter_sdk/
+
+FROM nginx:alpine
+COPY --from=build /app/build/web /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
