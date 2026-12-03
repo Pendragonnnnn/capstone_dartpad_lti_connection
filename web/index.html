@@ -45,6 +45,27 @@
     <div id="preview"></div>
   </div>
 
-  <script type="module">import './main.mjs';</script>
+  <script type="module">
+    import { compileStreaming } from './main.mjs';
+
+    const statusEl = document.getElementById('status');
+
+    async function bootWasm() {
+      try {
+        if (statusEl) statusEl.textContent = 'Compiling Wasm…';
+        const compiledApp = await compileStreaming(fetch('./main.wasm'));
+
+        if (statusEl) statusEl.textContent = 'Instantiating…';
+        const app = await compiledApp.instantiate();
+
+        app.invokeMain();
+      } catch (err) {
+        console.error('Failed to start Wasm app:', err);
+        if (statusEl) statusEl.textContent = `Error: ${err?.message || err}`;
+      }
+    }
+
+    bootWasm();
+  </script>
 </body>
 </html>
