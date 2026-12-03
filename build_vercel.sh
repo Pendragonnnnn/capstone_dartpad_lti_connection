@@ -31,7 +31,7 @@ dart --version
 
 echo "[5/5] Installing packages and building build/web..."
 dart pub get
-dart compile js -O2 web/main.dart -o build/web/main.dart.js
+dart compile wasm -O2 web/main.dart -o build/web/main.wasm
 cp web/index.html build/web/
 [ -f web/styles.css ] && cp web/styles.css build/web/ || true
 ls -la build/web
