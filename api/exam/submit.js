@@ -1,11 +1,10 @@
 // POST /api/exam/submit   body: { "files": { "lib/main.dart": "...", ... }, "auto": false }
-// Checks the exam session and the deadline on the server, then confirms the submission.
-//
-// For now the code is NOT stored anywhere (Vercel cannot keep files and there is no database).
-// We return a signed "receipt" instead: student, activity, time, and a SHA-256 of every file.
-// Next step: the browser sends the files + this receipt to the Moodle adapter plugin,
-// and the adapter checks the receipt's signature before saving the code.
-const { crypto, config, sign, readSession, sessionCookieHeader, sendJson, GRACE_MS } = require('../lti/_lib');
+// Checks the exam session and the deadline on the server, then:
+//  - with the Moodle Adapter (MOODLE_URL + MOODLE_WS_TOKEN set): saves the files in Moodle
+//    ("Web exam submissions", teacher can view + download all as zip);
+//  - without it: only returns a signed receipt (student, activity, time, SHA-256 of every file).
+const { crypto, config, sign, readSession, sessionCookieHeader, sendJson, GRACE_MS,
+  adapterConfig, callAdapter, isId } = require('../lti/_lib');
 
 const MAX_FILES = 50;
 const MAX_TOTAL_BYTES = 500 * 1024;
@@ -19,7 +18,7 @@ function readBody(req) {
   return body && typeof body === 'object' ? body : null;
 }
 
-module.exports = (req, res) => {
+module.exports = async (req, res) => {
   let cfg;
   try { cfg = config(); } catch (e) { return sendJson(res, 500, { ok: false, error: e.message }); }
   if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Use POST.' });
@@ -79,8 +78,31 @@ module.exports = (req, res) => {
   };
   const receipt = sign(receiptData, cfg.secret);
 
+  // Save the answer in Moodle through the Adapter. If that fails, the session is NOT marked
+  // as submitted, so the student can press Submit again (the code stays in the editor).
+  let saved = null;
+  if (adapterConfig() && isId(s.userId) && isId(s.courseId) && isId(s.resourceLinkId)) {
+    try {
+      const r = await callAdapter('local_examconnect_submit', {
+        userid: s.userId,
+        courseid: s.courseId,
+        resourcelinkid: s.resourceLinkId,
+        examtitle: s.activity || 'Exam',
+        payload: JSON.stringify(paths.map((path) => ({ name: path, content: files[path] }))),
+      }, 15000);
+      saved = { id: r.id, attempt: r.attempt };
+    } catch (e) {
+      if (e.code === 'err_alreadysubmitted') {
+        return sendJson(res, 409, { ok: false, error: 'already_submitted',
+          submitted: { at: now, fileCount: list.length, inMoodle: true } });
+      }
+      return sendJson(res, 502, { ok: false, error: 'Could not save in Moodle: ' + e.message });
+    }
+  }
+
   // Mark the session as submitted, so it cannot be submitted twice
-  const submitted = { at: now, auto: receiptData.auto, late: receiptData.late, fileCount: list.length, hash: receiptData.hash };
+  const submitted = { at: now, auto: receiptData.auto, late: receiptData.late, fileCount: list.length, hash: receiptData.hash,
+    attempt: saved ? saved.attempt : 0, inMoodle: !!saved };
   res.setHeader('Set-Cookie', sessionCookieHeader(Object.assign({}, s, { submitted }), cfg.secret));
 
   sendJson(res, 200, { ok: true, submitted, files: list, receipt, returnUrl: s.returnUrl });

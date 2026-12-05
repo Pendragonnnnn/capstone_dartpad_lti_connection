@@ -55,6 +55,33 @@ String greeting(String name) => 'Hello, \$name! (from helper.dart)';
   var currentFile = 'lib/main.dart';
   var hasStartedOnce = false;
 
+  // ---- Starter files from Moodle (Adapter, via web/exam.js) ----
+  // If the teacher uploaded files on "Exam files and tests", they replace the demo files above.
+  // No files (or no Moodle connection) = keep the demo files.
+  try {
+    if (globalContext.has('examStarterFiles')) {
+      final json = await globalContext
+          .callMethod<JSPromise<JSString?>>('examStarterFiles'.toJS)
+          .toDart;
+      if (json != null) {
+        final teacher = jsonDecode(json.toDart) as Map<String, dynamic>;
+        if (teacher.isNotEmpty) {
+          final demoPubspec = files['pubspec.yaml']!;
+          files
+            ..clear()
+            ..addAll(teacher.map((path, content) => MapEntry(path, '$content')));
+          // DartPad needs a pubspec.yaml to resolve packages.
+          files.putIfAbsent('pubspec.yaml', () => demoPubspec);
+          currentFile = files.containsKey('lib/main.dart')
+              ? 'lib/main.dart'
+              : files.keys.firstWhere((p) => p.endsWith('.dart'), orElse: () => files.keys.first);
+        }
+      }
+    }
+  } catch (e) {
+    print('Starter files from Moodle not loaded: $e');
+  }
+
   void setStatus(String text) => status.textContent = text;
 
   void setActionButtonsDisabled(bool disabled) {

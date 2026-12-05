@@ -1,7 +1,7 @@
 // GET /api/exam/session
 // The DartPad page calls this when it loads, to know who the student is and when time is up.
 // No valid session cookie = the page was not opened from Moodle, so the page stays locked.
-const { config, readSession, sendJson } = require('../lti/_lib');
+const { config, readSession, sendJson, adapterConfig } = require('../lti/_lib');
 
 module.exports = (req, res) => {
   let cfg;
@@ -23,6 +23,7 @@ module.exports = (req, res) => {
     deadline: s.deadline,
     serverNow: Date.now(), // the page uses this to correct a wrong clock on the student's computer
     submitted: s.submitted || null,
+    adapter: !!adapterConfig(), // answers are saved in Moodle
     autosaveKey: 'exam-autosave:' + s.resourceLinkId + ':' + s.userId, // localStorage key, so a reload keeps the code
   });
 };

@@ -114,7 +114,50 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
+// ---- Moodle Adapter (local_examconnect) ----
+// The website server talks to the Adapter through Moodle's web service (REST) with the bot's token.
+// Env vars: MOODLE_URL (public https address of Moodle, e.g. https://xxx.ngrok-free.dev)
+//           MOODLE_WS_TOKEN (token of the bot user examconnect_bot for the "ExamConnect" service)
+// Without them, the website works as before: demo files, Submit only gives a receipt.
+function adapterConfig() {
+  const url = (process.env.MOODLE_URL || '').trim().replace(/\/+$/, '');
+  const token = (process.env.MOODLE_WS_TOKEN || '').trim();
+  return url && token ? { url, token } : null;
+}
+
+class AdapterError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+
+// Call one Adapter function. Returns its JSON answer, or throws AdapterError(code, message).
+async function callAdapter(fn, args, timeoutMs = 8000) {
+  const a = adapterConfig();
+  if (!a) throw new AdapterError('not_configured', 'MOODLE_URL / MOODLE_WS_TOKEN not set');
+  const body = new URLSearchParams({ wstoken: a.token, wsfunction: fn, moodlewsrestformat: 'json' });
+  for (const [k, v] of Object.entries(args || {})) body.set(k, String(v));
+  let res;
+  try {
+    res = await fetch(a.url + '/webservice/rest/server.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'ngrok-skip-browser-warning': '1' },
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    throw new AdapterError('unreachable', 'Moodle cannot be reached (is the laptop, Docker and ngrok on?)');
+  }
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { throw new AdapterError('bad_reply', 'Moodle did not answer with JSON (HTTP ' + res.status + ')'); }
+  if (data && data.exception) throw new AdapterError(data.errorcode || 'moodle_error', data.message || 'Moodle error');
+  return data;
+}
+
+// Moodle ids from the LTI launch are numbers ("7"); the Adapter needs them as numbers.
+const isId = (v) => /^[0-9]{1,18}$/.test(String(v || ''));
+
 module.exports = {
+  adapterConfig, callAdapter, AdapterError, isId,
   crypto, config, params, getCookie, b64u, sign, unsign, verifyIdToken, esc, sendHtml, errorPage,
   GRACE_MS, examDuration, sessionCookieHeader, readSession, sendJson,
 };
