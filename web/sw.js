@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dartpad-flutter-sdk-v1';
+const CACHE_NAME = 'dartpad-flutter-sdk-v2';
 
 function shouldCache(request) {
   if (request.method !== 'GET') return false;
