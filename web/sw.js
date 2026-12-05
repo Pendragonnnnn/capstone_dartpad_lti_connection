@@ -4,6 +4,8 @@ function shouldCache(request) {
   if (request.method !== 'GET') return false;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return false;
+  // exam.js (timer + Submit) must always be the newest version, so never cache it
+  if (url.pathname.endsWith('/exam.js')) return false;
 
   return (
     url.pathname.includes('/flutter_sdk/') ||

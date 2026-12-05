@@ -96,3 +96,22 @@ dart run build_runner serve web:8080
 ```
 
 Once running, open `http://localhost:8080` in your browser.
+## Exam mode: timer + Submit (LTI)
+
+Students open the exam from Moodle (LTI 1.3). After the launch, the page shows the student's name, a countdown and a **Submit** button.
+
+**How it works**
+- `api/lti/launch.js` checks Moodle's token, then sets a signed `exam_session` cookie (student ID, activity ID, course ID, start time, deadline, return URL). It is signed with `LTI_SECRET`, so the deadline cannot be changed in the browser.
+- `api/exam/session.js` (GET): the page asks who the student is and when time is up. If there is no session, the page stays locked with "Open this exam from Moodle".
+- `api/exam/submit.js` (POST): checks the session and the deadline on the server (plus 60 s grace), checks the files, returns a signed receipt (SHA-256 of every file). It does **not** store the code yet; the Moodle adapter will do that later, using this receipt.
+- `web/exam.js`: timer, Submit (with a confirm box), auto-submit when the time is up (retries if the network fails), autosave in the browser every 5 s, warnings at 5 min and 1 min.
+- `web/main.dart`: only a small bridge (`examGetFiles`, `examLock`, `examSetFiles`) so `exam.js` can read the files and lock the editor.
+
+**Exam duration**
+- In Moodle, open the External tool activity settings, click **Show more…**, and in **Custom parameters** add: `duration=60` (minutes, 1–600). Each exam activity can have its own duration. (It can also be set once for the whole tool in the tool configuration.)
+- If it is missing, the `EXAM_DURATION_MIN` env var is used, and if that is missing too, 60 minutes.
+- The timer starts at the launch. Opening the activity again from Moodle starts a new timer (no database yet). The code is kept in the browser's autosave.
+
+**Teachers** (Instructor role) get "Teacher preview": no timer, no Submit.
+
+No new env vars are required (`EXAM_DURATION_MIN` is optional).

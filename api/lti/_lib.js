@@ -79,4 +79,42 @@ function errorPage(res, message) {
 <p>Please go back to Moodle and open the activity again.</p></body>`);
 }
 
-module.exports = { crypto, config, params, getCookie, b64u, sign, unsign, verifyIdToken, esc, sendHtml, errorPage };
+// ---- Exam session (set by launch.js, read by /api/exam/*) ----
+// A signed cookie that says: this browser was launched from Moodle as student X
+// for activity Y, started at T, and must submit before the deadline.
+// It is signed with LTI_SECRET, so the student cannot change the deadline.
+const SESSION_COOKIE = 'exam_session';
+const GRACE_MS = 60 * 1000; // late submits up to 60 s after the deadline are still accepted (slow network / auto-submit)
+
+// Minutes for the exam: Moodle custom parameter "duration=60" first,
+// then the EXAM_DURATION_MIN env var, then 60.
+function examDuration(custom) {
+  const fromMoodle = parseInt((custom || {}).duration, 10);
+  if (fromMoodle >= 1 && fromMoodle <= 600) return fromMoodle;
+  const fromEnv = parseInt(process.env.EXAM_DURATION_MIN, 10);
+  if (fromEnv >= 1 && fromEnv <= 600) return fromEnv;
+  return 60;
+}
+
+function sessionCookieHeader(session, secret) {
+  const maxAge = Math.max(60, Math.ceil((session.deadline + GRACE_MS - Date.now()) / 1000) + 2 * 3600);
+  return `${SESSION_COOKIE}=${encodeURIComponent(sign(session, secret))}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=None`;
+}
+
+function readSession(req, secret) {
+  const s = unsign(getCookie(req, SESSION_COOKIE), secret);
+  if (!s || s.v !== 1 || !s.userId || !s.resourceLinkId) return null;
+  return s;
+}
+
+function sendJson(res, status, data) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(data));
+}
+
+module.exports = {
+  crypto, config, params, getCookie, b64u, sign, unsign, verifyIdToken, esc, sendHtml, errorPage,
+  GRACE_MS, examDuration, sessionCookieHeader, readSession, sendJson,
+};

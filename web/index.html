@@ -27,6 +27,25 @@
     #preview { height: 300px; border: 1px solid #ccc; border-radius: 4px; margin-top: 8px; }
     #preview iframe { width: 100%; height: 100%; border: 0; }
     #status { margin-left: 8px; color: #555; font-size: 13px; }
+
+    /* ---- Exam bar: student, timer, Submit ---- */
+    #exam-bar { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    #exam-bar[hidden] { display: none; }
+    #exam-student { color: #333; }
+    #exam-timer { font-family: monospace; font-size: 16px; font-weight: 700; padding: 3px 10px; border-radius: 4px; background: #eef2ff; color: #1e3a8a; min-width: 64px; text-align: center; }
+    #exam-timer.warn { background: #fff4e5; color: #9a5b00; }
+    #exam-timer.danger { background: #fde8e8; color: #b42318; animation: exam-blink 1s step-start infinite; }
+    @keyframes exam-blink { 50% { opacity: .55; } }
+    #toolbar #exam-submit { background: #16a34a; border-color: #16a34a; color: #fff; font-weight: 600; }
+    #toolbar #exam-submit:hover:not(:disabled) { background: #15803d; }
+    #exam-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+    #exam-overlay[hidden] { display: none; }
+    #exam-overlay-box { background: #fff; border-radius: 8px; padding: 24px 28px; max-width: 460px; box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 14px; }
+    #exam-overlay-box h2 { margin: 0 0 10px; font-size: 19px; }
+    #exam-overlay-box p { margin: 6px 0; color: #333; word-break: break-word; }
+    .exam-overlay-buttons { display: flex; gap: 8px; margin-top: 16px; }
+    .exam-overlay-buttons button, .exam-overlay-buttons a { padding: 7px 14px; border: 1px solid #bbb; border-radius: 4px; background: #fff; font-size: 14px; cursor: pointer; color: #222; text-decoration: none; }
+    .exam-overlay-buttons .primary { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -40,10 +59,18 @@
       <button id="hot-reload" disabled>Hot Reload</button>
       <button id="hot-restart" disabled>Hot Restart</button>
       <span id="status">Starting…</span>
+      <div id="exam-bar" hidden>
+        <span id="exam-student"></span>
+        <span id="exam-timer" title="Time left">--:--</span>
+        <button id="exam-submit" disabled>Submit</button>
+      </div>
     </div>
     <textarea id="code" spellcheck="false"></textarea>
     <div id="preview"></div>
   </div>
+
+  <div id="exam-overlay" hidden><div id="exam-overlay-box"></div></div>
+  <script src="./exam.js"></script>
 
   <script type="module">
     import { compileStreaming } from './main.mjs';

@@ -1,6 +1,6 @@
 // STEP 2 of the launch ("Tool URL" and "Redirection URI").
 // Moodle posts a signed id_token here. We check everything, then open DartPad.
-const { config, params, getCookie, unsign, verifyIdToken, esc, sendHtml, errorPage } = require('./_lib');
+const { config, params, getCookie, unsign, verifyIdToken, esc, sendHtml, errorPage, examDuration, sessionCookieHeader } = require('./_lib');
 
 const C = 'https://purl.imsglobal.org/spec/lti/claim/';
 
@@ -32,22 +32,51 @@ module.exports = (req, res) => {
   if (t[C + 'version'] !== '1.3.0') return errorPage(res, 'Not an LTI 1.3 launch.');
   if (t[C + 'message_type'] !== 'LtiResourceLinkRequest') return errorPage(res, 'Unsupported LTI message type.');
 
-  // Use the cookie only once
-  res.setHeader('Set-Cookie', 'lti_state=; Path=/api/lti; Max-Age=0; HttpOnly; Secure; SameSite=None');
-
-  // 4. All good: show who launched, then open DartPad
+  // 4. All good: read who launched and which activity
   const roles = (t[C + 'roles'] || []).map((r) => r.split('#').pop()).filter((r, i, a) => a.indexOf(r) === i);
   const name = t.name || [t.given_name, t.family_name].filter(Boolean).join(' ') || '(name not shared)';
-  const course = (t[C + 'context'] || {}).title || '';
-  const activity = (t[C + 'resource_link'] || {}).title || '';
+  const context = t[C + 'context'] || {};
+  const link = t[C + 'resource_link'] || {};
+  const course = context.title || '';
+  const activity = link.title || '';
   const info = { name, roles: roles.join(', '), course, activity };
+
+  if (!t.sub || !link.id) return errorPage(res, 'Moodle did not send the user ID or activity ID.');
+
+  // 5. Start the exam session: who, which activity, and the deadline.
+  // Opening the activity again from Moodle starts a new session (timer restarts).
+  const cut = (s) => String(s || '').slice(0, 200);
+  const isTeacher = roles.some((r) => /Instructor|Administrator|ContentDeveloper/i.test(r));
+  const durationMin = examDuration(t[C + 'custom']);
+  const startedAt = Date.now();
+  const session = {
+    v: 1,
+    iss: saved.iss,
+    userId: cut(t.sub),
+    resourceLinkId: cut(link.id),
+    courseId: cut(context.id),
+    name: cut(name),
+    course: cut(course),
+    activity: cut(activity),
+    isTeacher,
+    returnUrl: cut((t[C + 'launch_presentation'] || {}).return_url),
+    durationMin,
+    startedAt,
+    deadline: startedAt + durationMin * 60 * 1000,
+  };
+
+  res.setHeader('Set-Cookie', [
+    'lti_state=; Path=/api/lti; Max-Age=0; HttpOnly; Secure; SameSite=None', // use the login cookie only once
+    sessionCookieHeader(session, cfg.secret),
+  ]);
 
   sendHtml(res, 200, `<!doctype html><html><head><meta charset="utf-8"><title>Launched from Moodle</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="font-family:system-ui;padding:2rem;max-width:640px">
 <h2 style="color:#1a7f37">✔ Launched from Moodle (verified)</h2>
 <p><b>Student:</b> ${esc(info.name)}<br><b>Role:</b> ${esc(info.roles)}<br>
-<b>Course:</b> ${esc(info.course)}<br><b>Activity:</b> ${esc(info.activity)}</p>
+<b>Course:</b> ${esc(info.course)}<br><b>Activity:</b> ${esc(info.activity)}<br>
+<b>Time:</b> ${isTeacher ? 'Teacher preview (no timer)' : esc(durationMin) + ' minutes, starting now'}</p>
 <p><a id="go" href="${esc(cfg.appUrl)}" style="display:inline-block;padding:.6rem 1.2rem;background:#0b5cad;color:#fff;border-radius:6px;text-decoration:none">Open DartPad</a></p>
 <script>
   try { sessionStorage.setItem('lti_user', ${JSON.stringify(JSON.stringify(info)).replace(/</g, '\\u003c')}); } catch (e) {}
