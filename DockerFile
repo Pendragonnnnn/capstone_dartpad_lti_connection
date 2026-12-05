@@ -28,7 +28,7 @@ RUN dart pub get
 COPY . .
 RUN mkdir -p build/web/flutter_sdk \
     && dart compile js -O2 web/main.dart -o build/web/main.dart.js \
-    && cp web/index.html build/web/ \
+    && cp web/index.html web/exam.js build/web/ \
     && cp -r ${FLUTTER_SDK}/* build/web/flutter_sdk/
 
 FROM nginx:alpine

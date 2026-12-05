@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'package:dartpad/dartpad.dart';
 import 'package:web/web.dart' as web;
 
@@ -97,6 +99,35 @@ String greeting(String name) => 'Hello, \$name! (from helper.dart)';
 
   hotReloadButton.disabled = true;
   hotRestartButton.disabled = true;
+
+  // ---- Bridge for the exam bar (web/exam.js): timer + Submit live there ----
+  // examGetFiles() -> JSON text of all files, examLock() -> editor read-only,
+  // examSetFiles(json) -> restore autosaved files after a reload.
+  JSString examGetFiles() {
+    files[currentFile] = codeBox.value;
+    return jsonEncode(files).toJS;
+  }
+
+  void examLock() {
+    codeBox.readOnly = true;
+  }
+
+  void examSetFiles(JSString json) {
+    try {
+      final saved = jsonDecode(json.toDart) as Map<String, dynamic>;
+      saved.forEach((path, content) {
+        if (files.containsKey(path) && content is String) files[path] = content;
+      });
+      codeBox.value = files[currentFile]!;
+      renderFileList();
+    } catch (e) {
+      print('Could not restore autosave: $e');
+    }
+  }
+
+  globalContext.setProperty('examGetFiles'.toJS, examGetFiles.toJS);
+  globalContext.setProperty('examLock'.toJS, examLock.toJS);
+  globalContext.setProperty('examSetFiles'.toJS, examSetFiles.toJS);
 
   try {
     setStatus('Loading worker…');

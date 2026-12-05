@@ -35,4 +35,5 @@ dart compile wasm -O2 web/main.dart -o build/web/main.wasm
 cp web/index.html build/web/
 cp web/sw.js build/web/
 [ -f web/styles.css ] && cp web/styles.css build/web/ || true
+cp web/exam.js build/web/
 ls -la build/web
