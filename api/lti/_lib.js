@@ -156,7 +156,99 @@ async function callAdapter(fn, args, timeoutMs = 8000) {
 // Moodle ids from the LTI launch are numbers ("7"); the Adapter needs them as numbers.
 const isId = (v) => /^[0-9]{1,18}$/.test(String(v || ''));
 
+// ---- LTI grade service (AGS): send the answer back as a grade comment ----
+// Used for "LTI only" exams (adapter=off): the code goes to Moodle Grades → User report → Feedback.
+// Needs the env var LTI_PRIVATE_KEY (the tool's own RSA private key, PEM). Its public half is
+// published at /api/lti/jwks, so Moodle can check the tool's signed token request.
+const SCORE_SCOPE = 'https://purl.imsglobal.org/spec/lti-ags/scope/score';
+const AGS_CLAIM = 'https://purl.imsglobal.org/spec/lti-ags/claim/endpoint';
+
+function toolKey() {
+  const pem = (process.env.LTI_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim();
+  if (!pem) return null;
+  let privateKey;
+  try { privateKey = crypto.createPrivateKey(pem); } catch (e) { return null; }
+  const jwk = crypto.createPublicKey(privateKey).export({ format: 'jwk' });
+  const kid = crypto.createHash('sha256').update(jwk.n).digest('hex').slice(0, 16);
+  return { privateKey, kid, publicJwk: { kty: 'RSA', alg: 'RS256', use: 'sig', kid, n: jwk.n, e: jwk.e } };
+}
+
+function signJwt(payload, key) {
+  const head = b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: key.kid }));
+  const body = b64u(JSON.stringify(payload));
+  const sig = crypto.sign('RSA-SHA256', Buffer.from(head + '.' + body), key.privateKey);
+  return head + '.' + body + '.' + b64u(sig);
+}
+
+// Moodle's address for server calls: MOODLE_URL if set (the public https one), else the launch issuer.
+function moodleBase(iss) {
+  const fromEnv = (process.env.MOODLE_URL || '').trim().replace(/\/+$/, '');
+  return fromEnv || String(iss || '').replace(/\/+$/, '');
+}
+
+// Same path, but on the public Moodle address (a launch from http://IP gives URLs Vercel can't reach).
+function onPublicMoodle(url, iss) {
+  const base = moodleBase(iss);
+  try {
+    const u = new URL(url);
+    const b = new URL(base);
+    u.protocol = b.protocol; u.host = b.host;
+    return u.toString();
+  } catch (e) { return url; }
+}
+
+const agsReady = (s) => !!(s && s.agsLineitem && toolKey());
+
+async function postScoreComment(s, files, submittedAt) {
+  const key = toolKey();
+  if (!key) throw new AdapterError('no_key', 'LTI_PRIVATE_KEY is not set');
+  const cfg = config();
+  const tokenUrl = moodleBase(s.iss) + '/mod/lti/token.php';
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = signJwt({ iss: cfg.clientId, sub: cfg.clientId, aud: tokenUrl, iat: now, exp: now + 300,
+    jti: crypto.randomBytes(16).toString('hex') }, key);
+  const common = { 'ngrok-skip-browser-warning': '1' };
+  let res;
+  try {
+    res = await fetch(tokenUrl, {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded' }, common),
+      body: new URLSearchParams({
+        grant_type: 'client_credentials',
+        client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+        client_assertion: assertion,
+        scope: SCORE_SCOPE,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (e) { throw new AdapterError('unreachable', 'Moodle cannot be reached for the grade service'); }
+  if (!res.ok) throw new AdapterError('token_refused', 'Moodle refused the grade service token (' + res.status + '): ' + (await res.text()).slice(0, 200));
+  const token = (await res.json()).access_token;
+
+  let text = Object.keys(files).sort().map((p) => '===== ' + p + ' =====\n' + files[p]).join('\n\n');
+  if (text.length > 60000) text = text.slice(0, 60000) + '\n\n[truncated: answer too long for the LMS comment field]';
+  const u = new URL(onPublicMoodle(s.agsLineitem, s.iss));
+  u.pathname = u.pathname.replace(/\/?$/, '/scores');
+  const score = { userId: s.userId, activityProgress: 'Submitted', gradingProgress: 'PendingManual',
+    timestamp: new Date(submittedAt).toISOString(), comment: text };
+  const send = (body) => fetch(u.toString(), {
+    method: 'POST',
+    headers: Object.assign({ Authorization: 'Bearer ' + token, 'Content-Type': 'application/vnd.ims.lis.v1.score+json' }, common),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+  try {
+    res = await send(score);
+    if (res.status === 409) { // same timestamp as an earlier score: try once more, a bit later
+      await new Promise((r) => setTimeout(r, 1100));
+      res = await send(Object.assign({}, score, { timestamp: new Date().toISOString() }));
+    }
+  } catch (e) { throw new AdapterError('unreachable', 'Moodle cannot be reached for the grade service'); }
+  if (!res.ok) throw new AdapterError('score_refused', 'Moodle refused the grade comment (' + res.status + '): ' + (await res.text()).slice(0, 200));
+}
+
 module.exports = {
+  toolKey, agsReady, postScoreComment, AGS_CLAIM, SCORE_SCOPE,
   adapterConfig, callAdapter, AdapterError, isId,
   crypto, config, params, getCookie, b64u, sign, unsign, verifyIdToken, esc, sendHtml, errorPage,
   GRACE_MS, examDuration, sessionCookieHeader, readSession, sendJson,

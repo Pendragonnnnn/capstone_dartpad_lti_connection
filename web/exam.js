@@ -140,6 +140,7 @@
       `${info.fileCount} file(s) received.`,
     ];
     if (info.inMoodle) lines.push(`Saved in Moodle${info.attempt ? ' (attempt ' + info.attempt + ')' : ''}. Your teacher can see it now.`);
+    if (info.inGradebook) lines.push('Sent to Moodle Grades as a comment. Your teacher can see it now.');
     if (info.late) lines.push('It arrived just after the deadline (inside the grace period).');
     if (files) lines.push(files.map((f) => `${f.path} (${f.size} bytes)`).join(', '));
     lines.push('You can close this window now.');

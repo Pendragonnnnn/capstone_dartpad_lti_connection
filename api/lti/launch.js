@@ -1,7 +1,7 @@
 // STEP 2 of the launch ("Tool URL" and "Redirection URI").
 // Moodle posts a signed id_token here. We check everything, then open DartPad.
 const { config, params, getCookie, unsign, verifyIdToken, esc, sendHtml, errorPage, examDuration, sessionCookieHeader,
-  adapterConfig, callAdapter, isId } = require('./_lib');
+  adapterConfig, callAdapter, isId, AGS_CLAIM, SCORE_SCOPE } = require('./_lib');
 
 const C = 'https://purl.imsglobal.org/spec/lti/claim/';
 
@@ -55,7 +55,13 @@ module.exports = async (req, res) => {
   let adapterNote = '';
   // Moodle custom parameter "adapter=off" = LTI only for this activity (no starter files, answers not saved in Moodle).
   const noAdapter = String((t[C + 'custom'] || {}).adapter || '').toLowerCase() === 'off';
-  if (noAdapter) adapterNote = 'LTI only (adapter=off): demo files, answers are not saved in Moodle';
+  // LTI grade service (AGS): Moodle sends a grade column ("line item") when the activity accepts grades.
+  const ags = t[AGS_CLAIM] || {};
+  const agsScopes = Array.isArray(ags.scope) ? ags.scope : [];
+  const agsLineitem = ags.lineitem && (agsScopes.length === 0 || agsScopes.includes(SCORE_SCOPE)) ? String(ags.lineitem) : '';
+  if (noAdapter) adapterNote = agsLineitem
+    ? 'LTI only (adapter=off): demo files, the answer goes to Moodle Grades as a comment'
+    : 'LTI only (adapter=off): demo files, answers are not saved in Moodle';
   if (!noAdapter && adapterConfig() && isId(t.sub) && isId(context.id) && isId(link.id)) {
     try {
       const exam = await callAdapter('local_examconnect_get_exam',
@@ -82,6 +88,7 @@ module.exports = async (req, res) => {
     returnUrl: cut((t[C + 'launch_presentation'] || {}).return_url),
     durationMin,
     noAdapter,
+    agsLineitem: agsLineitem.slice(0, 500),
     startedAt,
     deadline: startedAt + durationMin * 60 * 1000,
   };

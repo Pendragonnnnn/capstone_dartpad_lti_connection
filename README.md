@@ -142,3 +142,17 @@ Without these two, everything works as before (demo files, Submit gives a receip
 - If the student already submitted and "allow resubmit" is off, the page shows "Already submitted".
 
 **LTI only for one activity:** in Moodle, on that External tool activity → Show more… → Custom parameters, add `adapter=off`. That activity uses the demo files and Submit only gives a receipt (nothing is saved in Moodle). Other activities still use the Adapter.
+
+
+## LTI grade service (AGS): answer as a grade comment for "LTI only" exams
+
+For an activity with `adapter=off`, the website can still send the answer back through the standard LTI grade service: the files are joined as text and appear in **Grades → User report → Feedback** (no Adapter needed, but only one text comment, no files/zip).
+
+**Setup**
+1. Vercel env var `LTI_PRIVATE_KEY` = the website's own RSA private key (PEM). Make one with Node:
+   `node -e "const c=require('crypto');console.log(c.generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'}))"`
+   Its public half appears automatically at `/api/lti/jwks`.
+2. Moodle → Manage tools → DartPad Exam (settings) → Services → **IMS LTI Assignment and Grade Services**: "Use this service for grade sync and column management".
+3. On the LTI-only activity → Privacy → tick **Accept grades from the tool**.
+
+`MOODLE_URL` (if set) is used to reach Moodle's token and grade addresses. Without `LTI_PRIVATE_KEY`, nothing changes.
