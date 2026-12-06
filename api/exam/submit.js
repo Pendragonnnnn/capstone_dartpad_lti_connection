@@ -4,7 +4,7 @@
 //    ("Web exam submissions", teacher can view + download all as zip);
 //  - without it: only returns a signed receipt (student, activity, time, SHA-256 of every file).
 const { crypto, config, sign, readSession, sessionCookieHeader, sendJson, GRACE_MS,
-  adapterConfig, callAdapter, isId } = require('../lti/_lib');
+  adapterConfig, callAdapter, isId, agsReady, postScoreComment } = require('../lti/_lib');
 
 const MAX_FILES = 50;
 const MAX_TOTAL_BYTES = 500 * 1024;
@@ -100,9 +100,22 @@ module.exports = async (req, res) => {
     }
   }
 
+  // LTI only (no Adapter used): send the answer to Moodle Grades as a comment (AGS), if this
+  // activity accepts grades and LTI_PRIVATE_KEY is set. If that fails, nothing is marked as
+  // submitted, so the student can press Submit again.
+  let inGradebook = false;
+  if (!saved && agsReady(s)) {
+    try {
+      await postScoreComment(s, files, now);
+      inGradebook = true;
+    } catch (e) {
+      return sendJson(res, 502, { ok: false, error: 'Could not send to Moodle Grades: ' + e.message });
+    }
+  }
+
   // Mark the session as submitted, so it cannot be submitted twice
   const submitted = { at: now, auto: receiptData.auto, late: receiptData.late, fileCount: list.length, hash: receiptData.hash,
-    attempt: saved ? saved.attempt : 0, inMoodle: !!saved };
+    attempt: saved ? saved.attempt : 0, inMoodle: !!saved, inGradebook };
   res.setHeader('Set-Cookie', sessionCookieHeader(Object.assign({}, s, { submitted }), cfg.secret));
 
   sendJson(res, 200, { ok: true, submitted, files: list, receipt, returnUrl: s.returnUrl });
