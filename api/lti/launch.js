@@ -53,7 +53,10 @@ module.exports = async (req, res) => {
   // 5b. Ask the Moodle Adapter for this exam (if MOODLE_URL + MOODLE_WS_TOKEN are set).
   // A duration the teacher set on "Exam files and tests" wins over the LTI custom parameter.
   let adapterNote = '';
-  if (adapterConfig() && isId(t.sub) && isId(context.id) && isId(link.id)) {
+  // Moodle custom parameter "adapter=off" = LTI only for this activity (no starter files, answers not saved in Moodle).
+  const noAdapter = String((t[C + 'custom'] || {}).adapter || '').toLowerCase() === 'off';
+  if (noAdapter) adapterNote = 'LTI only (adapter=off): demo files, answers are not saved in Moodle';
+  if (!noAdapter && adapterConfig() && isId(t.sub) && isId(context.id) && isId(link.id)) {
     try {
       const exam = await callAdapter('local_examconnect_get_exam',
         { courseid: context.id, resourcelinkid: link.id, userid: t.sub }, 5000);
@@ -78,6 +81,7 @@ module.exports = async (req, res) => {
     isTeacher,
     returnUrl: cut((t[C + 'launch_presentation'] || {}).return_url),
     durationMin,
+    noAdapter,
     startedAt,
     deadline: startedAt + durationMin * 60 * 1000,
   };

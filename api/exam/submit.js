@@ -81,7 +81,7 @@ module.exports = async (req, res) => {
   // Save the answer in Moodle through the Adapter. If that fails, the session is NOT marked
   // as submitted, so the student can press Submit again (the code stays in the editor).
   let saved = null;
-  if (adapterConfig() && isId(s.userId) && isId(s.courseId) && isId(s.resourceLinkId)) {
+  if (!s.noAdapter && adapterConfig() && isId(s.userId) && isId(s.courseId) && isId(s.resourceLinkId)) {
     try {
       const r = await callAdapter('local_examconnect_submit', {
         userid: s.userId,
