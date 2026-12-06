@@ -1,10 +1,11 @@
 // STEP 2 of the launch ("Tool URL" and "Redirection URI").
 // Moodle posts a signed id_token here. We check everything, then open DartPad.
-const { config, params, getCookie, unsign, verifyIdToken, esc, sendHtml, errorPage, examDuration, sessionCookieHeader } = require('./_lib');
+const { config, params, getCookie, unsign, verifyIdToken, esc, sendHtml, errorPage, examDuration, sessionCookieHeader,
+  adapterConfig, callAdapter, isId } = require('./_lib');
 
 const C = 'https://purl.imsglobal.org/spec/lti/claim/';
 
-module.exports = (req, res) => {
+module.exports = async (req, res) => {
   let cfg;
   try { cfg = config(); } catch (e) { return errorPage(res, e.message); }
   if (req.method !== 'POST') return errorPage(res, 'Open this activity from Moodle.');
@@ -47,7 +48,23 @@ module.exports = (req, res) => {
   // Opening the activity again from Moodle starts a new session (timer restarts).
   const cut = (s) => String(s || '').slice(0, 200);
   const isTeacher = roles.some((r) => /Instructor|Administrator|ContentDeveloper/i.test(r));
-  const durationMin = examDuration(t[C + 'custom']);
+  let durationMin = examDuration(t[C + 'custom']);
+
+  // 5b. Ask the Moodle Adapter for this exam (if MOODLE_URL + MOODLE_WS_TOKEN are set).
+  // A duration the teacher set on "Exam files and tests" wins over the LTI custom parameter.
+  let adapterNote = '';
+  if (adapterConfig() && isId(t.sub) && isId(context.id) && isId(link.id)) {
+    try {
+      const exam = await callAdapter('local_examconnect_get_exam',
+        { courseid: context.id, resourcelinkid: link.id, userid: t.sub }, 5000);
+      if (exam.configured && exam.duration > 0 && exam.duration <= 600) durationMin = exam.duration;
+      adapterNote = exam.configured
+        ? `Exam set up in Moodle: ${exam.files.length} starter file(s)`
+        : 'No starter files set up in Moodle for this activity (demo files are used)';
+    } catch (e) {
+      adapterNote = e.code === 'err_noexam' ? 'This activity is not an exam in the Adapter' : 'Moodle Adapter not reachable: ' + e.message;
+    }
+  }
   const startedAt = Date.now();
   const session = {
     v: 1,
@@ -76,7 +93,7 @@ module.exports = (req, res) => {
 <h2 style="color:#1a7f37">✔ Launched from Moodle (verified)</h2>
 <p><b>Student:</b> ${esc(info.name)}<br><b>Role:</b> ${esc(info.roles)}<br>
 <b>Course:</b> ${esc(info.course)}<br><b>Activity:</b> ${esc(info.activity)}<br>
-<b>Time:</b> ${isTeacher ? 'Teacher preview (no timer)' : esc(durationMin) + ' minutes, starting now'}</p>
+<b>Time:</b> ${isTeacher ? 'Teacher preview (no timer)' : esc(durationMin) + ' minutes, starting now'}${adapterNote ? '<br><b>Moodle:</b> ' + esc(adapterNote) : ''}</p>
 <p><a id="go" href="${esc(cfg.appUrl)}" style="display:inline-block;padding:.6rem 1.2rem;background:#0b5cad;color:#fff;border-radius:6px;text-decoration:none">Open DartPad</a></p>
 <script>
   try { sessionStorage.setItem('lti_user', ${JSON.stringify(JSON.stringify(info)).replace(/</g, '\\u003c')}); } catch (e) {}

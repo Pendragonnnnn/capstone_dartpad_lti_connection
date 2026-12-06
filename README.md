@@ -115,3 +115,28 @@ Students open the exam from Moodle (LTI 1.3). After the launch, the page shows t
 **Teachers** (Instructor role) get "Teacher preview": no timer, no Submit.
 
 No new env vars are required (`EXAM_DURATION_MIN` is optional).
+
+
+## Moodle Adapter: starter files from Moodle + answers saved in Moodle
+
+With the Moodle Adapter plugin (`local_examconnect`, v1.4) installed in Moodle, the website:
+1. reads the exam the teacher set up on **"Exam files and tests"** (starter files, duration) and loads the starter files into DartPad instead of the demo files;
+2. on Submit, saves the student's files in Moodle. The teacher sees them under **"Web exam submissions"** (view + download all as zip).
+
+The website server calls Moodle's web service (REST) with the bot user's token:
+- `local_examconnect_get_exam` in `api/lti/launch.js` (duration) and `api/exam/content.js` (starter files)
+- `local_examconnect_submit` in `api/exam/submit.js`
+
+**Vercel env vars**
+| Name | Value |
+|---|---|
+| `MOODLE_URL` | Moodle's public **https** address, e.g. `https://consumer-swapping-ammonia.ngrok-free.dev` (Vercel cannot reach a local IP) |
+| `MOODLE_WS_TOKEN` | Token of `examconnect_bot` for the "ExamConnect" web service (Moodle → Site administration → Server → Web services → Manage tokens) |
+
+Without these two, everything works as before (demo files, Submit gives a receipt only).
+
+**Rules**
+- Duration: the Adapter's "Time limit" wins; if it is 0 or not set, the LTI custom parameter `duration=…` is used, then `EXAM_DURATION_MIN`, then 60.
+- Teacher's starter files should include `lib/main.dart` (Run starts it). If there is no `pubspec.yaml`, the demo pubspec is used.
+- If Moodle cannot be reached on Submit, nothing is marked as submitted: the student sees "Submit failed" and can press Submit again.
+- If the student already submitted and "allow resubmit" is off, the page shows "Already submitted".

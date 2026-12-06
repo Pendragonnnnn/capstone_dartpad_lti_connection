@@ -17,6 +17,21 @@
   let done = false;
 
   const serverNow = () => Date.now() + clockOffset;
+
+  // ---- Exam content from Moodle (Adapter) ----
+  // Starts at once, so DartPad (main.dart) can wait for the teacher's starter files
+  // before showing its demo files. Resolves to the content answer, or null.
+  const contentPromise = fetch('/api/exam/content', { credentials: 'same-origin', cache: 'no-store' })
+    .then((r) => r.json().catch(() => null))
+    .then((d) => {
+      if (d && !d.ok && d.message) console.warn('Exam content from Moodle not loaded:', d.message);
+      return d && d.ok ? d : null;
+    })
+    .catch(() => null);
+
+  // Called by main.dart: JSON text {path: content} of the teacher's starter files, or null = keep demo files.
+  window.examStarterFiles = () => contentPromise.then((d) =>
+    d && d.adapter && d.files && Object.keys(d.files).length ? JSON.stringify(d.files) : null);
   const editorReady = () => typeof window.examGetFiles === 'function';
 
   function waitForEditor(maxMs) {
@@ -124,6 +139,7 @@
       `Your work was submitted at ${when}${info.auto ? ' (automatically, time was up)' : ''}.`,
       `${info.fileCount} file(s) received.`,
     ];
+    if (info.inMoodle) lines.push(`Saved in Moodle${info.attempt ? ' (attempt ' + info.attempt + ')' : ''}. Your teacher can see it now.`);
     if (info.late) lines.push('It arrived just after the deadline (inside the grace period).');
     if (files) lines.push(files.map((f) => `${f.path} (${f.size} bytes)`).join(', '));
     lines.push('You can close this window now.');
@@ -234,6 +250,17 @@
       $('exam-timer').textContent = 'Teacher preview';
       $('exam-submit').hidden = true;
       return;
+    }
+
+    // Already submitted in Moodle and the teacher does not allow a second attempt?
+    const content = await contentPromise;
+    if (content && content.adapter && content.attempts > 0 && !content.allowresubmit) {
+      done = true;
+      $('exam-submit').disabled = true;
+      $('exam-submit').textContent = 'Submitted';
+      lockEditor();
+      return overlay('Already submitted', ['Moodle already has your answer for this exam.',
+        'Your teacher has not allowed a second attempt.'], backButton());
     }
 
     restoreAutosave();
