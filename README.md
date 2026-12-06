@@ -140,3 +140,5 @@ Without these two, everything works as before (demo files, Submit gives a receip
 - Teacher's starter files should include `lib/main.dart` (Run starts it). If there is no `pubspec.yaml`, the demo pubspec is used.
 - If Moodle cannot be reached on Submit, nothing is marked as submitted: the student sees "Submit failed" and can press Submit again.
 - If the student already submitted and "allow resubmit" is off, the page shows "Already submitted".
+
+**LTI only for one activity:** in Moodle, on that External tool activity → Show more… → Custom parameters, add `adapter=off`. That activity uses the demo files and Submit only gives a receipt (nothing is saved in Moodle). Other activities still use the Adapter.

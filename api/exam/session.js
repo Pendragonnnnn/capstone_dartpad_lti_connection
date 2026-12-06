@@ -23,7 +23,7 @@ module.exports = (req, res) => {
     deadline: s.deadline,
     serverNow: Date.now(), // the page uses this to correct a wrong clock on the student's computer
     submitted: s.submitted || null,
-    adapter: !!adapterConfig(), // answers are saved in Moodle
+    adapter: !!adapterConfig() && !s.noAdapter, // answers are saved in Moodle
     autosaveKey: 'exam-autosave:' + s.resourceLinkId + ':' + s.userId, // localStorage key, so a reload keeps the code
   });
 };

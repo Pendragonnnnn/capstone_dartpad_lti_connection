@@ -13,7 +13,7 @@ module.exports = async (req, res) => {
   const s = readSession(req, cfg.secret);
   if (!s) return sendJson(res, 401, { ok: false, error: 'no_session' });
 
-  if (!adapterConfig() || !isId(s.userId) || !isId(s.courseId) || !isId(s.resourceLinkId)) {
+  if (s.noAdapter || !adapterConfig() || !isId(s.userId) || !isId(s.courseId) || !isId(s.resourceLinkId)) {
     return sendJson(res, 200, { ok: true, adapter: false });
   }
 
