@@ -36,4 +36,7 @@ cp web/index.html build/web/
 cp web/sw.js build/web/
 [ -f web/styles.css ] && cp web/styles.css build/web/ || true
 cp web/exam.js build/web/
+# Monaco editor, self-hosted so sw.js can cache it for offline exams
+(cd /tmp && npm pack monaco-editor@0.52.2 --silent && tar xzf monaco-editor-0.52.2.tgz)
+mkdir -p build/web/monaco && cp -r /tmp/package/min/vs build/web/monaco/vs
 ls -la build/web

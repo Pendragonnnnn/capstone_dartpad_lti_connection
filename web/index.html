@@ -23,7 +23,7 @@
     #toolbar button:disabled { opacity: 0.5; cursor: not-allowed; }
     #run { background: #2563eb !important; border-color: #2563eb !important; color: #fff; font-weight: 600; }
     #run:hover:not(:disabled) { background: #1d4ed8 !important; }
-    textarea { flex: 1; font-family: monospace; font-size: 13px; width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 4px; resize: none; }
+    #code { flex: 1; min-height: 0; border: 1px solid #ccc; border-radius: 4px; }
     #preview { height: 300px; border: 1px solid #ccc; border-radius: 4px; margin-top: 8px; }
     #preview iframe { width: 100%; height: 100%; border: 0; }
     #status { margin-left: 8px; color: #555; font-size: 13px; }
@@ -65,12 +65,39 @@
         <button id="exam-submit" disabled>Submit</button>
       </div>
     </div>
-    <textarea id="code" spellcheck="false"></textarea>
+    <div id="code"></div>
     <div id="preview"></div>
   </div>
 
   <div id="exam-overlay" hidden><div id="exam-overlay-box"></div></div>
   <script src="./exam.js"></script>
+
+  <!-- Monaco is self-hosted (build_vercel.sh copies it) so the offline cache can serve it. -->
+  <script src="./monaco/vs/loader.js"></script>
+  <script>
+    require.config({ paths: { vs: './monaco/vs' } });
+    // Promise of the small editor API that web/main.dart uses.
+    window.codeEditor = new Promise((resolve, reject) => require(['vs/editor/editor.main'], () => {
+      const ed = monaco.editor.create(document.getElementById('code'), {
+        language: 'dart', automaticLayout: true, minimap: { enabled: false },
+        fontSize: 13, scrollBeyondLastLine: false, tabSize: 2,
+      });
+      resolve({
+        getValue: () => ed.getValue(),
+        setValue: (text, path) => {
+          ed.setValue(text);
+          monaco.editor.setModelLanguage(ed.getModel(), path.endsWith('.yaml') ? 'yaml' : 'dart');
+        },
+        lock: () => ed.updateOptions({ readOnly: true }),
+        onChange: (cb) => ed.onDidChangeModelContent(cb),
+      });
+      // Load the YAML grammar now so pubspec.yaml is coloured even if the exam starts offline.
+      monaco.editor.createModel('', 'yaml').dispose();
+    }, reject));
+    window.codeEditor.catch(() => {
+      document.getElementById('status').textContent = 'Editor failed to load. Reload the page.';
+    });
+  </script>
 
   <script type="module">
     import { compileStreaming } from './main.mjs';

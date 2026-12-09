@@ -7,11 +7,26 @@ import 'package:web/web.dart' as web;
 web.HTMLElement _el(String id) =>
     web.document.querySelector('#$id')! as web.HTMLElement;
 
+// Monaco, wrapped in index.html as window.codeEditor (a promise of this object).
+extension type _Editor(JSObject _) implements JSObject {
+  @JS('getValue')
+  external JSString _getValue();
+  external void setValue(JSString text, JSString path);
+  external void lock();
+  external void onChange(JSFunction callback);
+  String get value => _getValue().toDart;
+  void show(String path, String text) => setValue(text.toJS, path.toJS);
+}
+
 Future<void> main() async {
   final runButton = _el('run') as web.HTMLButtonElement;
   final hotReloadButton = _el('hot-reload') as web.HTMLButtonElement;
   final hotRestartButton = _el('hot-restart') as web.HTMLButtonElement;
-  final codeBox = _el('code') as web.HTMLTextAreaElement;
+  final codeBox = _Editor(
+    await web.window
+        .getProperty<JSPromise<JSObject>>('codeEditor'.toJS)
+        .toDart,
+  );
   final fileList = _el('file-list') as web.HTMLUListElement;
   final status = _el('status');
   final preview = _el('preview');
@@ -108,7 +123,7 @@ String greeting(String name) => 'Hello, \$name! (from helper.dart)';
         ((web.Event _) {
           files[currentFile] = codeBox.value;
           currentFile = path;
-          codeBox.value = files[path]!;
+          codeBox.show(path, files[path]!);
           renderFileList();
         }).toJS,
       );
@@ -116,13 +131,10 @@ String greeting(String name) => 'Hello, \$name! (from helper.dart)';
     }
   }
 
-  codeBox.value = files[currentFile]!;
+  codeBox.show(currentFile, files[currentFile]!);
   renderFileList();
 
-  codeBox.addEventListener(
-    'input',
-    ((web.Event _) => files[currentFile] = codeBox.value).toJS,
-  );
+  codeBox.onChange(((JSAny? _) => files[currentFile] = codeBox.value).toJS);
 
   hotReloadButton.disabled = true;
   hotRestartButton.disabled = true;
@@ -136,7 +148,7 @@ String greeting(String name) => 'Hello, \$name! (from helper.dart)';
   }
 
   void examLock() {
-    codeBox.readOnly = true;
+    codeBox.lock();
   }
 
   void examSetFiles(JSString json) {
@@ -145,7 +157,7 @@ String greeting(String name) => 'Hello, \$name! (from helper.dart)';
       saved.forEach((path, content) {
         if (files.containsKey(path) && content is String) files[path] = content;
       });
-      codeBox.value = files[currentFile]!;
+      codeBox.show(currentFile, files[currentFile]!);
       renderFileList();
     } catch (e) {
       print('Could not restore autosave: $e');

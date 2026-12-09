@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dartpad-flutter-sdk-v2';
+const CACHE_NAME = 'dartpad-flutter-sdk-v3';
 
 function shouldCache(request) {
   if (request.method !== 'GET') return false;
@@ -9,6 +9,7 @@ function shouldCache(request) {
 
   return (
     url.pathname.includes('/flutter_sdk/') ||
+    url.pathname.includes('/monaco/') ||
     url.pathname.endsWith('/FontManifest.json') ||
     url.pathname.endsWith('/AssetManifest.bin') ||
     url.pathname.endsWith('/AssetManifest.bin.json') ||
